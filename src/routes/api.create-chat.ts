@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/create-chat")({
           const user = await client.query(api.users.getCurrentUser, {});
 
           // If the user is not authenticated or the token is invalid, short-circuit early
-          if (!user) {
+          if (!user || user.isAnonymous) {
             return unauthorized();
           }
 

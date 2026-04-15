@@ -441,6 +441,9 @@ export const Route = createFileRoute("/api/chat")({
 
           // Get current user first (needed for multiple operations below)
           const user = await client.query(api.users.getCurrentUser, {});
+          if (!user || user.isAnonymous) {
+            return createErrorResponse(new ConvexError(ERROR_CODES.NOT_AUTHENTICATED));
+          }
 
           // --- Optimized Parallel Database Queries ---
           // Run independent queries in parallel to reduce latency

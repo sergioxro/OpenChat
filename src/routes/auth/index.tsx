@@ -43,7 +43,7 @@ function LoginPage() {
               Welcome to <span className="-mt-1 ml-1.5 inline-block text-3xl">{APP_NAME}</span>
             </h1>
             <p className="mt-3 text-muted-foreground">
-              Sign in below to increase your message limits.
+              Sign in with an approved Google account to start chatting.
             </p>
           </div>
           {error ? (

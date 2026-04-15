@@ -6,40 +6,42 @@ import { ChatSessionProvider } from "@/providers/chat-session-provider";
 import { CSPostHogProvider } from "@/providers/posthog-provider";
 import { ProfileProvider } from "@/providers/profile-provider";
 import { UserProvider } from "@/providers/user-provider";
-import { AnonymousSignIn } from "./anonymous-sign-in";
 
 type AuthGuardProps = {
-	children: React.ReactNode;
+  children: React.ReactNode;
 };
 
+function AppProviders({ children }: AuthGuardProps) {
+  return (
+    <UserProvider>
+      <ProfileProvider>
+        <CSPostHogProvider>
+          <ChatSessionProvider>
+            <Toaster position="top-center" />
+            {children}
+          </ChatSessionProvider>
+        </CSPostHogProvider>
+      </ProfileProvider>
+    </UserProvider>
+  );
+}
+
 export function AuthGuard({ children }: AuthGuardProps) {
-	return (
-		<ThemeProvider>
-			{/* Auth Loading State - UserProvider never executes */}
-			<AuthLoading>
-				<div className="flex h-dvh items-center justify-center bg-background">
-					<Loader size="lg" variant="dots" />
-				</div>
-			</AuthLoading>
+  return (
+    <ThemeProvider>
+      <AuthLoading>
+        <div className="flex h-dvh items-center justify-center bg-background">
+          <Loader size="lg" variant="dots" />
+        </div>
+      </AuthLoading>
 
-			{/* Unauthenticated State - Triggers anonymous sign-in */}
-			<Unauthenticated>
-				<AnonymousSignIn />
-			</Unauthenticated>
+      <Authenticated>
+        <AppProviders>{children}</AppProviders>
+      </Authenticated>
 
-			{/* Authenticated State - Covers both Google users AND anonymous users */}
-			<Authenticated>
-				<UserProvider>
-					<ProfileProvider>
-						<CSPostHogProvider>
-							<ChatSessionProvider>
-								<Toaster position="top-center" />
-								{children}
-							</ChatSessionProvider>
-						</CSPostHogProvider>
-					</ProfileProvider>
-				</UserProvider>
-			</Authenticated>
-		</ThemeProvider>
-	);
+      <Unauthenticated>
+        <AppProviders>{children}</AppProviders>
+      </Unauthenticated>
+    </ThemeProvider>
+  );
 }

@@ -1,9 +1,13 @@
 import Google from "@auth/core/providers/google";
-import { Anonymous } from "@convex-dev/auth/providers/Anonymous";
 import { convexAuth } from "@convex-dev/auth/server";
 import { MODEL_DEFAULT, RECOMMENDED_MODELS } from "../src/lib/config";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import {
+  ALLOWED_USER_EMAILS_ENV,
+  getAllowedUserEmailsFromEnv,
+  isUserEmailAllowed,
+} from "./lib/allowed_user_emails";
 import { rateLimiter } from "./rateLimiter";
 
 const GOOGLE_PEOPLE_PHOTOS_ENDPOINT =
@@ -145,6 +149,24 @@ const getOAuthProfileUpdates = (
   return updates;
 };
 
+const ALLOWED_USERS_ERROR =
+  "This account is not allowed to sign in. Ask an admin to add your email to the allowlist.";
+
+const GOOGLE_SIGN_IN_REQUIRED_ERROR = "Google sign-in is required.";
+
+const assertAllowedOAuthProfile = (profile: Record<string, unknown>) => {
+  const email = readString(profile.email);
+  const allowedEmails = getAllowedUserEmailsFromEnv();
+
+  if (!isUserEmailAllowed(allowedEmails, email)) {
+    throw new Error(
+      allowedEmails.size === 0
+        ? "Google sign-in requires an email address."
+        : `${ALLOWED_USERS_ERROR} Configure ${ALLOWED_USER_EMAILS_ENV} to update access.`,
+    );
+  }
+};
+
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [
     Google({
@@ -169,51 +191,56 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         };
       },
     }),
-    Anonymous({
-      profile: () => ({ isAnonymous: true }),
-    }),
   ],
   callbacks: {
     async createOrUpdateUser(ctx, args) {
       const { existingUserId, type, profile } = args;
 
+      if (type !== "oauth") {
+        throw new Error(GOOGLE_SIGN_IN_REQUIRED_ERROR);
+      }
+
+      assertAllowedOAuthProfile(profile);
+
       // Keep OAuth profile fields fresh on every sign-in (including clearing default avatars).
       if (existingUserId) {
-        if (type === "oauth") {
-          const oauthProfileUpdates = getOAuthProfileUpdates(profile);
-          await ctx.db.patch(existingUserId, {
-            ...oauthProfileUpdates,
-            emailVerificationTime: Date.now(),
-          });
-        }
+        const oauthProfileUpdates = getOAuthProfileUpdates(profile);
+        await ctx.db.patch(existingUserId, {
+          ...oauthProfileUpdates,
+          emailVerificationTime: Date.now(),
+        });
         return existingUserId;
       }
 
-      // Create new user (either anonymous or OAuth)
-      const isAnonymous = type !== "oauth";
-
-      // Build user fields with OAuth profile information if available
+      // Create new user for an allowed OAuth identity.
       const baseFields = {
-        isAnonymous,
+        isAnonymous: false,
         ...initializeUserFields(),
       };
 
-      const userFields =
-        type === "oauth" && profile
-          ? {
-              ...baseFields,
-              ...getOAuthProfileUpdates(profile),
-              // OAuth providers have already verified the email
-              emailVerificationTime: Date.now(),
-            }
-          : baseFields;
+      const userFields = {
+        ...baseFields,
+        ...getOAuthProfileUpdates(profile),
+        // OAuth providers have already verified the email
+        emailVerificationTime: Date.now(),
+      };
 
       const userId = await ctx.db.insert("users", userFields);
 
       // Initialize rate limits for new user
-      await initializeRateLimits(ctx, userId, isAnonymous);
+      await initializeRateLimits(ctx, userId, false);
 
       return userId;
+    },
+    async beforeSessionCreation(ctx, args) {
+      const user = await ctx.db.get(args.userId);
+      if (!user || user.isAnonymous) {
+        throw new Error(GOOGLE_SIGN_IN_REQUIRED_ERROR);
+      }
+
+      if (!isUserEmailAllowed(getAllowedUserEmailsFromEnv(), user.email)) {
+        throw new Error(ALLOWED_USERS_ERROR);
+      }
     },
   },
 });

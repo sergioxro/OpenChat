@@ -20,6 +20,23 @@ export async function ensureAuthenticated(ctx: QueryCtx | MutationCtx): Promise<
 }
 
 /**
+ * Ensures the user is signed in with a registered account.
+ * Anonymous users are treated as unauthenticated for restricted operations.
+ */
+export async function ensureRegisteredUser(
+  ctx: QueryCtx | MutationCtx,
+): Promise<{ user: Doc<"users">; userId: Id<"users"> }> {
+  const userId = await ensureAuthenticated(ctx);
+  const user = await ctx.db.get(userId);
+
+  if (!user || user.isAnonymous) {
+    throw new ConvexError(ERROR_CODES.NOT_AUTHENTICATED);
+  }
+
+  return { user, userId };
+}
+
+/**
  * Ensures the user has access to the specified chat.
  * Returns the chat document and userId if authorized.
  * Throws an error if unauthorized or chat not found.
@@ -31,7 +48,7 @@ export async function ensureChatAccess(
   ctx: QueryCtx | MutationCtx,
   chatId: Id<"chats">,
 ): Promise<{ chat: Doc<"chats">; userId: Id<"users"> }> {
-  const userId = await ensureAuthenticated(ctx);
+  const { userId } = await ensureRegisteredUser(ctx);
   const chat = await ctx.db.get(chatId);
 
   if (!chat || chat.userId !== userId) {
@@ -78,7 +95,7 @@ export async function ensureMessageAccess(
   chat: Doc<"chats">;
   userId: Id<"users">;
 }> {
-  const userId = await ensureAuthenticated(ctx);
+  const { userId } = await ensureRegisteredUser(ctx);
   const message = await ctx.db.get(messageId);
 
   if (!message) {

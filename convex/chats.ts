@@ -6,8 +6,8 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 // Import helper functions
 import {
-  ensureAuthenticated,
   ensureChatAccess,
+  ensureRegisteredUser,
   tryEnsureChatAccess,
   validateChatOwnership,
 } from "./lib/auth_helper";
@@ -89,10 +89,7 @@ export const forkFromShared = mutation({
   args: { sourceChatId: v.id("chats") },
   returns: v.object({ chatId: v.id("chats") }),
   handler: async (ctx, { sourceChatId }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) {
-      throw new ConvexError(ERROR_CODES.NOT_AUTHENTICATED);
-    }
+    const { userId } = await ensureRegisteredUser(ctx);
 
     const source = await ctx.db.get(sourceChatId);
     if (!(source && (source.public ?? false))) {
@@ -179,7 +176,7 @@ export const createChat = mutation({
   },
   returns: v.object({ chatId: v.id("chats") }),
   handler: async (ctx, args) => {
-    const userId = await ensureAuthenticated(ctx);
+    const { userId } = await ensureRegisteredUser(ctx);
 
     // Use provided profileId, or fall back to user's activeProfileId
     let resolvedProfileId = args.profileId;

@@ -12,11 +12,16 @@ import { useUser } from "@/providers/user-provider";
 import type { Doc } from "../../convex/_generated/dataModel";
 
 export function useChatValidation() {
-  const { rateLimitStatus } = useUser();
+  const { rateLimitStatus, user } = useUser();
 
   const checkRateLimits = useCallback(
     (isAuthenticated: boolean, setHasDialogAuth: (value: boolean) => void) => {
       try {
+        if (!isAuthenticated || user?.isAnonymous) {
+          setHasDialogAuth(true);
+          return false;
+        }
+
         if (!rateLimitStatus) {
           toast({
             title: "Failed to check rate limits",
@@ -49,7 +54,7 @@ export function useChatValidation() {
         return false;
       }
     },
-    [rateLimitStatus],
+    [rateLimitStatus, user?.isAnonymous],
   );
 
   const validateModelAccess = useCallback(
