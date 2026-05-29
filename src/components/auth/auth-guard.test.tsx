@@ -75,6 +75,7 @@ describe("isPublicAuthPath", () => {
 		expect(isPublicAuthPath("/terms")).toBe(true);
 		expect(isPublicAuthPath("/privacy")).toBe(true);
 		expect(isPublicAuthPath("/security")).toBe(true);
+		expect(isPublicAuthPath("/legal")).toBe(true);
 	});
 
 	it("protects chat and settings routes", () => {
@@ -116,6 +117,17 @@ describe("AuthGuard", () => {
 		renderAuthGuard();
 
 		expect(screen.getByTestId("login-required")).toBeTruthy();
+		expect(screen.queryByText("App child")).toBeNull();
+	});
+
+	it("shows login instead of a permanent loader when authenticated user data is missing", () => {
+		authState.value = "authenticated";
+		userState.value = { isLoading: false, user: null };
+
+		renderAuthGuard();
+
+		expect(screen.getByTestId("login-required")).toBeTruthy();
+		expect(screen.queryByTestId("loader")).toBeNull();
 		expect(screen.queryByText("App child")).toBeNull();
 	});
 

@@ -57,8 +57,12 @@ function AuthenticatedGate({
 }) {
 	const { user, isLoading } = useUser();
 
-	if (isLoading || !user) {
+	if (isLoading) {
 		return <FullPageLoader />;
+	}
+
+	if (!user) {
+		return isPublicRoute ? <AppProviders>{children}</AppProviders> : <LoginRequired />;
 	}
 
 	if (user.isAnonymous && !isPublicRoute) {
